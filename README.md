@@ -25,14 +25,14 @@ The engine currently runs the standard Conway rule **B3/S23**.
 
 ## Requirements
 
-- Python 3
+- Python 3.12
 - NumPy
 - Pygame
 
-Install the dependencies with:
+Install the runtime dependencies from the repository root:
 
 ```bash
-python -m pip install numpy pygame
+python -m pip install -r requirements.txt
 ```
 
 ## Running the viewer
@@ -40,19 +40,19 @@ python -m pip install numpy pygame
 Start with the built-in Gosper glider gun:
 
 ```bash
-python viewer.py
+python main.py
 ```
 
 Load a pattern from a file:
 
 ```bash
-python viewer.py patterns/collatz67.mc
+python main.py patterns/collatz67.mc
 ```
 
 The viewer also accepts RLE files and gzip-compressed files:
 
 ```bash
-python viewer.py path/to/pattern.rle.gz
+python main.py path/to/pattern.rle.gz
 ```
 
 Useful command-line options:
@@ -69,7 +69,7 @@ Useful command-line options:
 For example:
 
 ```bash
-python viewer.py patterns/collatz67.mc --j 4 --size 1600x900 --run
+python main.py patterns/collatz67.mc --j 4 --size 1600x900 --run
 ```
 
 ['Overview'](/screenshots/overview.png)
@@ -96,12 +96,28 @@ generations when `j` is increased.
 ## Project layout
 
 ```text
-hashlife.py                 HashLife engine and pattern loaders
-viewer.py                   Pygame interface and renderer
-patterns/collatz67.mc       MacroCell computer pattern
+main.py                     Command-line entry point
+ui.py                       Pygame interface and renderer
+logic/hashlife.py           HashLife engine and pattern loaders
+logic/mirror.py             NumPy mirror used by the renderer
+simulation/sim.py           Simulation worker and playback controls
+patterns/                   Built-in patterns and MacroCell computer
 screenshots/                Example screenshots
-test_viewer.py              Viewer-related tests
+tests/                      Automated tests
 ```
+
+## Running tests and coverage
+
+Install the development dependencies and run the test suite:
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -m pytest
+```
+
+The command prints a coverage summary and creates an HTML report at
+`htmlcov/index.html`. GitHub Actions also runs the suite and uploads the HTML
+and XML coverage reports with each workflow run.
 
 ## The programmable computer
 [![Programmable Computer](./explanations.png)](./explanations.png)

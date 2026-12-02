@@ -349,7 +349,7 @@ def from_array(uni, arr):
     B = S // 8
     blocks = full.reshape(B, 8, B, 8).transpose(0, 2, 1, 3).reshape(B, B, 64)
     packed = np.packbits(blocks, axis=-1, bitorder="little")
-    vals = packed.reshape(B, B, 8).copy().view(np.uint64).reshape(B, B)
+    vals = packed.reshape(B, B, 8).copy().view("<u8").reshape(B, B)
     ids = np.zeros((B, B), np.int64)
     for by, bx in zip(*np.nonzero(vals)):
         ids[by, bx] = uni.leaf(int(vals[by, bx]))
@@ -427,7 +427,9 @@ def load_rle(uni, text):
 
         if x > MAX_PATTERN_DIMENSION or y > MAX_PATTERN_DIMENSION:
             raise ValueError(f"RLE dimensions cannot exceed {MAX_PATTERN_DIMENSION:,} cells")
-        if width is not None and (x > width or y > height or (tag == "o" and y == height)):
+        if width is not None and (
+            x > width or y > height or (tag != "$" and y >= height)
+        ):
             raise ValueError("RLE pattern exceeds the dimensions declared in its header")
         position = match.end()
 

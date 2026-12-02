@@ -29,6 +29,29 @@ class Sim(threading.Thread):
         self.reset_req = True
         self.u.abort = True
 
+    def pause(self):
+        self.running = False
+        self.once = False
+
+    def wait_until_idle(self, timeout):
+        deadline = time.monotonic() + timeout
+        while self.is_alive() and (self.busy or self.reset_req):
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.001)
+        return not self.busy and (not self.is_alive() or not self.reset_req)
+
+    def replace_root(self, root):
+        if self.busy or (self.is_alive() and self.reset_req):
+            raise RuntimeError("cannot replace the pattern while a simulation step is active")
+        with self.lock:
+            if self.busy:
+                raise RuntimeError("cannot replace the pattern while a simulation step is active")
+            self.root = self.init_root = root
+            self.gen = 0
+            self.reset_req = False
+            self.u.abort = False
+
     def stop(self):
         self.quit = True
         self.u.abort = True

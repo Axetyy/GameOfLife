@@ -1,7 +1,7 @@
 import numpy as np
-from logic.hashlife import *
+from logic.hashlife import load_rle
 from patterns.patterns import BUILTIN_PATTERNS
-from simulation.sim import Sim, RATES, DEFAULT_RATE_IDX
+from simulation.sim import RATES
 from logic.mirror import Mirror
 import pygame
 import math
@@ -68,6 +68,7 @@ class Viewer:
         self.scale = 1.0
         self.show_help = True
         self.last_draw_ms = 0.0
+        self.status_message = None
         self.selected_pattern = selected_pattern
         self.pattern_buttons = {}
         self.color_btn = pygame.Rect(0, 0, 0, 0)
@@ -197,22 +198,22 @@ class Viewer:
     def load_builtin_pattern(self, name):
         """Safely replace the current pattern after stopping any in-flight HashLife step."""
         if name not in BUILTIN_PATTERNS:
+            self.status_message = f"Unknown built-in pattern: {name}"
             return
-        self.sim.running = False
-        self.sim.once = False
+        self.sim.pause()
         self.sim.request_reset()
-        deadline = time.time() + 10.0
-        while (self.sim.busy or self.sim.reset_req) and self.sim.is_alive() and time.time() < deadline:
-            pygame.time.wait(1)
-        root = load_rle(self.u, BUILTIN_PATTERNS[name])
-        with self.sim.lock:
-            self.sim.root = root
-            self.sim.init_root = root
-            self.sim.gen = 0
-            self.sim.reset_req = False
-            self.u.abort = False
+        if not self.sim.wait_until_idle(10.0):
+            self.status_message = "Pattern switch canceled: the current calculation is still running."
+            return
+        try:
+            root = load_rle(self.u, BUILTIN_PATTERNS[name])
+        except ValueError as error:
+            self.status_message = f"Could not load {name}: {error}"
+            return
+        self.sim.replace_root(root)
         self.age_prev = None
         self.selected_pattern = name
+        self.status_message = None
         self.fit()
 
     def set_speed_from_x(self, x):
@@ -348,6 +349,8 @@ class Viewer:
             lines += ["", "SPACE run/pause   N step   UP/DOWN step size   [ ] playback speed   wheel zoom   drag pan",
                       "C age/static colors   V next palette   F fit   R reset   S screenshot   H hide help   ESC quit",
                       "Click a pattern below to load it; sliders change step size and playback speed."]
+        if self.status_message:
+            lines.append(self.status_message)
         y = 6
         for ln in lines:
             surf = self.font.render(ln, True, (225, 235, 245), (9, 11, 18))

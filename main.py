@@ -70,10 +70,17 @@ def positive_int(value):
     return result
 
 
+def step_exponent(value):
+    result = non_negative_int(value)
+    if result > 60:
+        raise argparse.ArgumentTypeError("step exponent must be between 0 and 60")
+    return result
+
+
 def create_parser():
     parser = argparse.ArgumentParser(description="Fast HashLife Game of Life viewer")
     parser.add_argument("pattern", nargs="?", help=".mc / .rle (optionally .gz); default: Gosper glider gun")
-    parser.add_argument("--j", type=non_negative_int, default=0,
+    parser.add_argument("--j", type=step_exponent, default=0,
                         help="initial step exponent (2^j generations per step)")
     parser.add_argument("--size", type=parse_size, default=(1280, 800),
                         help="window size, e.g. 1600x900")
