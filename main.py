@@ -1,21 +1,7 @@
-"""
-Pygame viewer for the HashLife engine.
+"""Command-line entry point for the interactive HashLife viewer.
 
-    python3 viewer.py patterns/TetrisOTCAMP.mc.gz        # the Quest-for-Tetris computer
-    python3 viewer.py my_pattern.rle                      # any RLE / MacroCell file (.gz ok)
-    python3 viewer.py                                      # built-in Gosper glider gun
-
-Keys / mouse
-    mouse wheel      zoom (around the cursor)         left-drag   pan
-    SPACE            run / pause                       N or RIGHT  one step (2^j generations)
-    UP / DOWN        step size 2^j  (j+1 / j-1)        R           reset to generation 0
-    F                fit whole pattern                 H           help on/off
-    S                save screenshot (png)             ESC / Q     quit
-    click pattern buttons / drag bottom slider to load patterns and change step size
-
-Rendering is fully vectorised with numpy: the quadtree is mirrored into flat arrays and only the visible
-nodes are expanded, level by level.  Zoomed in you see individual cells; zoomed far out each pixel shows
-the population density of the square of cells it covers, so a 16-million-cell-wide computer stays crisp.
+Run ``python main.py`` to start with a built-in pattern, or pass an RLE or
+MacroCell file path to load a different pattern.
 """
 
 import argparse
@@ -29,6 +15,9 @@ from simulation.sim import DEFAULT_RATE_IDX, RATES, Sim
 from patterns.patterns import BUILTIN_PATTERNS
 from ui import Viewer
 
+MAX_WINDOW_DIMENSION = 8192
+MAX_WINDOW_PIXELS = 33_554_432
+
 
 def parse_size(value):
     parts = value.lower().split("x")
@@ -40,6 +29,11 @@ def parse_size(value):
         raise argparse.ArgumentTypeError("size dimensions must be integers") from error
     if width < 1 or height < 1:
         raise argparse.ArgumentTypeError("size dimensions must be positive")
+    if max(width, height) > MAX_WINDOW_DIMENSION or width * height > MAX_WINDOW_PIXELS:
+        raise argparse.ArgumentTypeError(
+            f"window dimensions cannot exceed {MAX_WINDOW_DIMENSION:,} per side "
+            f"or {MAX_WINDOW_PIXELS:,} pixels total"
+        )
     return width, height
 
 

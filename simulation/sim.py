@@ -3,7 +3,7 @@ import threading
 import time
 import traceback
 
-from logic.hashlife import Aborted
+from logic.hashlife import Aborted, load_rle
 
 DEFAULT_RATE_IDX = 3 
 RATES = [1, 2, 5, 10, 20, 30, 60, 120, 0]
@@ -42,15 +42,22 @@ class Sim(threading.Thread):
         return not self.busy and (not self.is_alive() or not self.reset_req)
 
     def replace_root(self, root):
-        if self.busy or (self.is_alive() and self.reset_req):
+        if self.running or self.once or self.busy or (self.is_alive() and self.reset_req):
             raise RuntimeError("cannot replace the pattern while a simulation step is active")
         with self.lock:
-            if self.busy:
+            if self.running or self.once or self.busy:
                 raise RuntimeError("cannot replace the pattern while a simulation step is active")
             self.root = self.init_root = root
             self.gen = 0
             self.reset_req = False
             self.u.abort = False
+
+    def replace_pattern(self, pattern_text):
+        if self.running or self.once or self.busy or (self.is_alive() and self.reset_req):
+            raise RuntimeError("cannot load a pattern while a simulation step is active")
+        root = load_rle(self.u, pattern_text)
+        self.replace_root(root)
+        return root
 
     def stop(self):
         self.quit = True

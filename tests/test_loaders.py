@@ -1,8 +1,10 @@
 import gzip
+from pathlib import Path
 
 import pytest
 
 from logic.hashlife import Universe, load_mc, load_pattern, load_rle
+from patterns.patterns import BUILTIN_PATTERNS
 
 
 def test_rle_reads_header_and_wrapped_body():
@@ -24,6 +26,14 @@ def test_rle_accepts_patterns_without_live_cells():
     root = load_rle(universe, "3b!")
 
     assert universe.POP[root] == 0
+
+
+@pytest.mark.parametrize("pattern", BUILTIN_PATTERNS.values())
+def test_all_builtin_patterns_are_valid_rle(pattern):
+    universe = Universe()
+    root = load_rle(universe, pattern)
+
+    assert universe.POP[root] > 0
 
 
 @pytest.mark.parametrize(
@@ -68,6 +78,8 @@ def test_macrocell_loads_leaf_and_internal_node():
         ("[M2]\n.........\n", "exceeds 8x8"),
         ("[M2]\n4 0 0 0\n", "expected 5 integers"),
         ("[M2]\n4 0 0 0 9\n", "invalid child id"),
+        ("[M2]\n63 0 0 0 0\n", "level must be between"),
+        ("[M3]\n*\n", "invalid MacroCell header"),
         ("[M2]\n*\n5 0 0 0 1\n", "child level mismatch"),
         ("[M2]\n", "contains no nodes"),
     ],
@@ -91,3 +103,13 @@ def test_load_pattern_reads_rle_and_gzip_files(tmp_path):
     universe = Universe()
     root = load_pattern(universe, gz_path)
     assert universe.POP[root] == 5
+
+
+def test_checked_in_computer_pattern_remains_valid():
+    path = Path(__file__).parents[1] / "patterns" / "collatz67.mc"
+    universe = Universe()
+
+    root = load_pattern(universe, path)
+
+    assert universe.LVL[root] > 3
+    assert universe.POP[root] > 0

@@ -8,6 +8,8 @@ import numpy as np
 
 M256 = (1 << 256) - 1
 MAX_PATTERN_DIMENSION = 2048
+MAX_MACROCELL_LEVEL = 62
+_MC_HEADER = re.compile(r"\[M2\](?:\s+\(golly\s+\d+\.\d+\))?", re.IGNORECASE)
 _RLE_HEADER = re.compile(
     r"x\s*=\s*(\d+)\s*,\s*y\s*=\s*(\d+)(?:\s*,\s*rule\s*=\s*([^\s,]+))?",
     re.IGNORECASE,
@@ -278,10 +280,9 @@ def load_mc(uni, text):
         if not line:
             continue
         if line.startswith("["):
-            if line.startswith("[M2]"):
-                if has_header or has_data:
-                    raise ValueError(f"invalid MacroCell header on line {line_number}")
-                has_header = True
+            if not _MC_HEADER.fullmatch(line) or has_header or has_data:
+                raise ValueError(f"invalid MacroCell header on line {line_number}")
+            has_header = True
             continue
         if line.startswith("#"):
             if line.upper().startswith("#R"):
@@ -318,8 +319,11 @@ def load_mc(uni, text):
             level, *child_ids = (int(value) for value in parts)
         except ValueError as error:
             raise ValueError(f"invalid integer in MacroCell node on line {line_number}") from error
-        if level < 4:
-            raise ValueError(f"invalid MacroCell level {level} on line {line_number}")
+        if level < 4 or level > MAX_MACROCELL_LEVEL:
+            raise ValueError(
+                f"MacroCell level must be between 4 and {MAX_MACROCELL_LEVEL} "
+                f"on line {line_number}"
+            )
 
         children = []
         for child_id in child_ids:

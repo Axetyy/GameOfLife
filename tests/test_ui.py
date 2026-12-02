@@ -13,7 +13,7 @@ def viewer():
     universe = Universe()
     root = load_rle(universe, "bo$2bo$3o!")
     sim = Sim(universe, root, max_nodes=100_000)
-    instance = Viewer(universe, sim, (640, 480), selected_pattern="Glider")
+    instance = Viewer(universe, sim, (1280, 800), selected_pattern="Glider")
     try:
         yield instance
     finally:
@@ -45,17 +45,17 @@ def test_age_colors_advance_for_cells_that_survive(viewer):
 
 
 def test_viewport_zoom_preserves_cursor_world_position(viewer):
-    cursor = (160, 120)
+    cursor = (320, 240)
     before = (
-        viewer.cx + (cursor[0] - 320) / viewer.scale,
-        viewer.cy + (cursor[1] - 240) / viewer.scale,
+        viewer.cx + (cursor[0] - 640) / viewer.scale,
+        viewer.cy + (cursor[1] - 400) / viewer.scale,
     )
 
     viewer.zoom_at(*cursor, factor=2)
 
     after = (
-        viewer.cx + (cursor[0] - 320) / viewer.scale,
-        viewer.cy + (cursor[1] - 240) / viewer.scale,
+        viewer.cx + (cursor[0] - 640) / viewer.scale,
+        viewer.cy + (cursor[1] - 400) / viewer.scale,
     )
     assert after == pytest.approx(before)
 
@@ -87,7 +87,7 @@ def test_pattern_switch_timeout_does_not_mutate_universe(viewer):
         def request_reset(self):
             pass
 
-        def wait_until_idle(self, timeout):
+        def wait_until_idle(self, _timeout):
             return False
 
     viewer.sim = BusySimulation()
@@ -104,9 +104,15 @@ def test_run_processes_keyboard_mouse_and_quit_events(viewer, monkeypatch):
         pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE),
         pygame.event.Event(pygame.KEYDOWN, key=pygame.K_n),
         pygame.event.Event(pygame.KEYDOWN, key=pygame.K_UP),
+        pygame.event.Event(pygame.KEYDOWN, key=pygame.K_DOWN),
         pygame.event.Event(pygame.KEYDOWN, key=pygame.K_LEFTBRACKET),
+        pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RIGHTBRACKET),
+        pygame.event.Event(pygame.KEYDOWN, key=pygame.K_r),
+        pygame.event.Event(pygame.KEYDOWN, key=pygame.K_f),
+        pygame.event.Event(pygame.KEYDOWN, key=pygame.K_h),
         pygame.event.Event(pygame.KEYDOWN, key=pygame.K_c),
         pygame.event.Event(pygame.KEYDOWN, key=pygame.K_v),
+        pygame.event.Event(pygame.KEYDOWN, key=pygame.K_s),
         pygame.event.Event(pygame.MOUSEWHEEL, y=1),
         pygame.event.Event(
             pygame.MOUSEBUTTONDOWN,
@@ -118,13 +124,58 @@ def test_run_processes_keyboard_mouse_and_quit_events(viewer, monkeypatch):
     ]
     monkeypatch.setattr(pygame.event, "get", lambda: events)
     monkeypatch.setattr(viewer, "draw", lambda: None)
+    monkeypatch.setattr(pygame.image, "save", lambda _surface, _name: None)
 
     viewer.run()
 
     assert viewer.selected_pattern == "Glider"
-    assert viewer.sim.j == 1
-    assert viewer.sim.rate_idx == 2
+    assert viewer.sim.j == 0
+    assert viewer.sim.rate_idx == 3
     assert viewer.color_mode == "static"
+
+
+def test_run_processes_slider_buttons_and_pan_events(viewer, monkeypatch):
+    viewer.draw_controls()
+    initial_center = (viewer.cx, viewer.cy)
+    events = [
+        pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=viewer.color_btn.center),
+        pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=viewer.theme_btn.center),
+        pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=viewer.speed_slider_rect.center),
+        pygame.event.Event(
+            pygame.MOUSEMOTION,
+            pos=(viewer.speed_slider_rect.right, viewer.speed_slider_rect.centery),
+            rel=(100, 0),
+            buttons=(1, 0, 0),
+        ),
+        pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=viewer.speed_slider_rect.center),
+        pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=viewer.rate_slider_rect.center),
+        pygame.event.Event(
+            pygame.MOUSEMOTION,
+            pos=(viewer.rate_slider_rect.right, viewer.rate_slider_rect.centery),
+            rel=(100, 0),
+            buttons=(1, 0, 0),
+        ),
+        pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=viewer.rate_slider_rect.center),
+        pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(100, 100)),
+        pygame.event.Event(
+            pygame.MOUSEMOTION,
+            pos=(120, 130),
+            rel=(20, 30),
+            buttons=(1, 0, 0),
+        ),
+        pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=(120, 130)),
+        pygame.event.Event(pygame.QUIT),
+    ]
+    monkeypatch.setattr(pygame.event, "get", lambda: events)
+    monkeypatch.setattr(viewer, "draw", lambda: None)
+
+    viewer.run()
+
+    assert viewer.color_mode == "static"
+    assert viewer.theme_idx == 1
+    assert viewer.sim.j == viewer.speed_max_j
+    assert viewer.sim.rate_idx == len(RATES) - 1
+    assert (viewer.cx, viewer.cy) != initial_center
 
 
 def test_rate_label_handles_unlimited_rate(viewer):

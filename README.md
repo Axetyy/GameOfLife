@@ -60,11 +60,16 @@ Useful command-line options:
 ```text
 --j J              Start with steps of 2^J generations
 --size WIDTHxHEIGHT
-                   Set the window size (default: 1280x800)
---max-nodes N      Compact the HashLife universe above N nodes
---rate RATE        Playback updates per second; 0 means unlimited
+                   Set positive dimensions (default: 1280x800)
+--max-nodes N      Compact the HashLife universe above N nodes (positive)
+--rate RATE        Finite, non-negative updates/second; 0 means unlimited
 --run              Start running immediately
 ```
+
+The step exponent must be between 0 and 60. Window dimensions are limited to
+8192 pixels per side and 33,554,432 pixels total. RLE and MacroCell inputs must
+use Conway's B3/S23 rule; RLE dimensions are limited to 2048 cells per side,
+and MacroCell node levels are limited to 62.
 
 For example:
 
@@ -119,6 +124,12 @@ python -m pytest
 The command prints a coverage summary and creates an HTML report at
 `htmlcov/index.html`. GitHub Actions also runs the suite and uploads the HTML
 and XML coverage reports with each workflow run.
+
+To benchmark a pattern without opening the viewer, run:
+
+```bash
+python bench_pattern.py patterns/collatz67.mc
+```
 
 ## The programmable computer
 [![Programmable Computer](./explanations.png)](./explanations.png)

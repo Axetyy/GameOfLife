@@ -1,5 +1,4 @@
 import numpy as np
-from logic.hashlife import load_rle
 from patterns.patterns import BUILTIN_PATTERNS
 from simulation.sim import RATES
 from logic.mirror import Mirror
@@ -206,11 +205,10 @@ class Viewer:
             self.status_message = "Pattern switch canceled: the current calculation is still running."
             return
         try:
-            root = load_rle(self.u, BUILTIN_PATTERNS[name])
+            self.sim.replace_pattern(BUILTIN_PATTERNS[name])
         except ValueError as error:
             self.status_message = f"Could not load {name}: {error}"
             return
-        self.sim.replace_root(root)
         self.age_prev = None
         self.selected_pattern = name
         self.status_message = None
