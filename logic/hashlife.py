@@ -7,6 +7,12 @@ import re
 import numpy as np
 
 M256 = (1 << 256) - 1
+MAX_PATTERN_DIMENSION = 2048
+_RLE_HEADER = re.compile(
+    r"x\s*=\s*(\d+)\s*,\s*y\s*=\s*(\d+)(?:\s*,\s*rule\s*=\s*([^\s,]+))?",
+    re.IGNORECASE,
+)
+_RLE_TOKEN = re.compile(r"(\d*)([bo.$!])", re.IGNORECASE)
 
 class Aborted(Exception):
     pass
@@ -200,6 +206,8 @@ class Universe:
     
     def advance(self,root,j):
         """Return a new root, 2^j generations later."""
+        if not isinstance(j, int) or isinstance(j, bool) or j < 0:
+            raise ValueError("step exponent must be a non-negative integer")
         if self.slow_j != j:
             self.slow = {}
             self.slow_j = j
@@ -224,6 +232,10 @@ class Universe:
     
     def live_cells(self,root,limit=10_000_000):
         """Set of (x, y) live cells (use only for small patterns / tests)."""
+        if limit < 0:
+            raise ValueError("cell limit must be non-negative")
+        if self.POP[root] > limit:
+            raise ValueError(f"pattern population exceeds the {limit:,}-cell limit")
         out = set()
         k = self.LVL[root]
  
@@ -251,36 +263,83 @@ def _read_text(path):
         return f.read().decode("latin1")
 
 def load_mc(uni, text):
+    if not isinstance(text, str):
+        raise TypeError("MacroCell content must be text")
+
     ids = [0]
-    for line in text.splitlines():
+    has_header = False
+    has_data = False
+    for line_number, line in enumerate(text.splitlines(), start=1):
         line = line.strip()
-        if not line or line[0] == "[":
+        if not line:
             continue
-        if line[0] == "#":
-            if line.startswith("#R") and line.split()[-1].upper() not in ("B3/S23", "23/3"):
-                print("warning: pattern rule is", line, "- this engine only runs B3/S23")
+        if line.startswith("["):
+            if line.startswith("[M2]"):
+                if has_header or has_data:
+                    raise ValueError(f"invalid MacroCell header on line {line_number}")
+                has_header = True
             continue
-        if line[0] in ".*$":
+        if line.startswith("#"):
+            if line.upper().startswith("#R"):
+                rule = line[2:].strip()
+                if rule.upper() not in ("B3/S23", "23/3"):
+                    raise ValueError(f"unsupported MacroCell rule {rule!r} on line {line_number}")
+            continue
+        if not has_header:
+            raise ValueError("MacroCell content is missing its [M2] header")
+
+        has_data = True
+        if all(ch in ".*$" for ch in line):
             bits = x = y = 0
             for ch in line:
                 if ch == ".":
                     x += 1
                 elif ch == "*":
+                    if x >= 8 or y >= 8:
+                        raise ValueError(f"MacroCell leaf exceeds 8x8 cells on line {line_number}")
                     bits |= 1 << (y * 8 + x)
                     x += 1
-                elif ch == "$":
+                else:
                     y += 1
                     x = 0
+                if x > 8 or y > 8:
+                    raise ValueError(f"MacroCell leaf exceeds 8x8 cells on line {line_number}")
             ids.append(uni.leaf(bits))
-        else:
-            p = line.split()
-            lvl = int(p[0])
-            kids = [uni.empty_node(lvl - 1) if int(q) == 0 else ids[int(q)] for q in p[1:5]]
-            ids.append(uni.mk(*kids))
+            continue
+
+        parts = line.split()
+        if len(parts) != 5:
+            raise ValueError(f"invalid MacroCell node on line {line_number}: expected 5 integers")
+        try:
+            level, *child_ids = (int(value) for value in parts)
+        except ValueError as error:
+            raise ValueError(f"invalid integer in MacroCell node on line {line_number}") from error
+        if level < 4:
+            raise ValueError(f"invalid MacroCell level {level} on line {line_number}")
+
+        children = []
+        for child_id in child_ids:
+            if child_id < 0 or child_id >= len(ids):
+                raise ValueError(f"invalid child id {child_id} on MacroCell line {line_number}")
+            child = uni.empty_node(level - 1) if child_id == 0 else ids[child_id]
+            if uni.LVL[child] != level - 1:
+                raise ValueError(f"child level mismatch on MacroCell line {line_number}")
+            children.append(child)
+        ids.append(uni.mk(*children))
+
+    if not has_header:
+        raise ValueError("MacroCell content is missing its [M2] header")
+    if not has_data:
+        raise ValueError("MacroCell content contains no nodes")
     return ids[-1]
 
 def from_array(uni, arr):
+    arr = np.asarray(arr, dtype=bool)
+    if arr.ndim != 2 or not arr.shape[0] or not arr.shape[1]:
+        raise ValueError("pattern array must be a non-empty 2D array")
     h, w = arr.shape
+    if max(h, w) > MAX_PATTERN_DIMENSION:
+        raise ValueError(f"pattern dimensions cannot exceed {MAX_PATTERN_DIMENSION:,} cells")
     S = 16
     while S < max(h, w) * 2:
         S *= 2
@@ -289,8 +348,8 @@ def from_array(uni, arr):
     full[oy:oy + h, ox:ox + w] = arr
     B = S // 8
     blocks = full.reshape(B, 8, B, 8).transpose(0, 2, 1, 3).reshape(B, B, 64)
-    weights = np.uint64(1) << np.arange(64, dtype=np.uint64)
-    vals = (blocks.astype(np.uint64) * weights).sum(-1)
+    packed = np.packbits(blocks, axis=-1, bitorder="little")
+    vals = packed.reshape(B, B, 8).copy().view(np.uint64).reshape(B, B)
     ids = np.zeros((B, B), np.int64)
     for by, bx in zip(*np.nonzero(vals)):
         ids[by, bx] = uni.leaf(int(vals[by, bx]))
@@ -307,37 +366,83 @@ def from_array(uni, arr):
 
  
 def load_rle(uni, text):
-    rows, body = [], []
+    if not isinstance(text, str):
+        raise TypeError("RLE content must be text")
+    lines = []
     for line in text.splitlines():
-        s = line.strip()
-        if not s or s[0] == "#":
-            continue
-        if s[0] in "xX" and "=" in s:
-            m = re.search(r"rule\s*=\s*(\S+)", s, re.I)
-            if m and m.group(1).upper() not in ("B3/S23", "23/3"):
-                print("warning: RLE rule is", m.group(1), "- this engine only runs B3/S23")
-            continue
-        body.append(s)
-    data = "".join(body).split("!")[0]
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#"):
+            lines.append(stripped)
+    if not lines:
+        raise ValueError("RLE content is empty")
+
+    width = height = None
+    header = _RLE_HEADER.fullmatch(lines[0])
+    if header:
+        width, height = int(header.group(1)), int(header.group(2))
+        if width < 1 or height < 1:
+            raise ValueError("RLE header dimensions must be positive")
+        if max(width, height) > MAX_PATTERN_DIMENSION:
+            raise ValueError(f"RLE dimensions cannot exceed {MAX_PATTERN_DIMENSION:,} cells")
+        rule = header.group(3)
+        if rule and rule.upper() not in ("B3/S23", "23/3"):
+            raise ValueError(f"unsupported RLE rule {rule!r}; this engine only runs B3/S23")
+        lines = lines[1:]
+    elif "=" in lines[0] or lines[0].lower().startswith("x "):
+        raise ValueError(f"invalid RLE header: {lines[0]!r}")
+
+    data = "".join("".join(line.split()) for line in lines)
+    if not data:
+        raise ValueError("RLE pattern body is empty")
     x = y = 0
     cells = []
-    for num, tag in re.findall(r"(\d*)([a-zA-Z.$])", data):
-        n = int(num) if num else 1
+    position = 0
+    terminated = False
+    while position < len(data):
+        match = _RLE_TOKEN.match(data, position)
+        if match is None:
+            raise ValueError(f"invalid RLE token at character {position + 1}")
+        count_text, tag = match.groups()
+        count = int(count_text) if count_text else 1
+        if count < 1:
+            raise ValueError(f"RLE run length must be positive at character {position + 1}")
+
+        tag = tag.lower()
+        if tag == "!":
+            if count_text:
+                raise ValueError("RLE terminator cannot have a run length")
+            if match.end() != len(data):
+                raise ValueError("unexpected data after RLE terminator")
+            terminated = True
+            position = match.end()
+            break
         if tag == "$":
-            y += n
+            y += count
             x = 0
-        elif tag in "bB.":
-            x += n
+        elif tag in "b.":
+            x += count
         else:
-            cells.append((y, x, n))
-            x += n
+            cells.append((y, x, count))
+            x += count
+
+        if x > MAX_PATTERN_DIMENSION or y > MAX_PATTERN_DIMENSION:
+            raise ValueError(f"RLE dimensions cannot exceed {MAX_PATTERN_DIMENSION:,} cells")
+        if width is not None and (x > width or y > height or (tag == "o" and y == height)):
+            raise ValueError("RLE pattern exceeds the dimensions declared in its header")
+        position = match.end()
+
+    if not terminated:
+        raise ValueError("RLE pattern is missing its '!' terminator")
     if not cells:
         return uni.empty_node(5)
-    H = max(c[0] for c in cells) + 1
-    W = max(c[1] + c[2] for c in cells)
-    arr = np.zeros((H, W), bool)
-    for yy, xx, n in cells:
-        arr[yy, xx:xx + n] = True
+
+    pattern_height = max(cell[0] for cell in cells) + 1
+    pattern_width = max(cell[1] + cell[2] for cell in cells)
+    if max(pattern_height, pattern_width) > MAX_PATTERN_DIMENSION:
+        raise ValueError(f"RLE dimensions cannot exceed {MAX_PATTERN_DIMENSION:,} cells")
+    arr = np.zeros((pattern_height, pattern_width), bool)
+    for row, column, count in cells:
+        arr[row, column:column + count] = True
     return from_array(uni, arr)
 
 

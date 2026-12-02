@@ -19,40 +19,95 @@ the population density of the square of cells it covers, so a 16-million-cell-wi
 """
 
 import argparse
+import math
 import time
+
 import pygame
+
 from logic.hashlife import Universe, load_pattern, load_rle
-from simulation.sim import DEFAULT_RATE_IDX, RATES,Sim
+from simulation.sim import DEFAULT_RATE_IDX, RATES, Sim
 from patterns.patterns import BUILTIN_PATTERNS
 from ui import Viewer
 
-def main():
-    ap = argparse.ArgumentParser(description="Fast HashLife Game of Life viewer")
-    ap.add_argument("pattern", nargs="?", help=".mc / .rle (optionally .gz); default: Gosper glider gun")
-    ap.add_argument("--j", type=int, default=0, help="initial step exponent (2^j generations per step)")
-    ap.add_argument("--size", default="1280x800", help="window size, e.g. 1600x900")
-    ap.add_argument("--max-nodes", type=int, default=100_000_000, help="garbage-collect above this many nodes")
-    ap.add_argument("--rate", type=float, default=RATES[DEFAULT_RATE_IDX],
-                    help="playback speed in updates/second while running (0 = unlimited)")
-    ap.add_argument("--run", action="store_true", help="start running immediately")
-    a = ap.parse_args()
+
+def parse_size(value):
+    parts = value.lower().split("x")
+    if len(parts) != 2:
+        raise argparse.ArgumentTypeError("size must be WIDTHxHEIGHT")
+    try:
+        width, height = (int(part) for part in parts)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("size dimensions must be integers") from error
+    if width < 1 or height < 1:
+        raise argparse.ArgumentTypeError("size dimensions must be positive")
+    return width, height
+
+
+def non_negative_float(value):
+    try:
+        result = float(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("rate must be a number") from error
+    if not math.isfinite(result) or result < 0:
+        raise argparse.ArgumentTypeError("rate must be finite and non-negative")
+    return result
+
+
+def non_negative_int(value):
+    try:
+        result = int(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("value must be an integer") from error
+    if result < 0:
+        raise argparse.ArgumentTypeError("value must be non-negative")
+    return result
+
+
+def positive_int(value):
+    result = non_negative_int(value)
+    if result < 1:
+        raise argparse.ArgumentTypeError("value must be positive")
+    return result
+
+
+def create_parser():
+    parser = argparse.ArgumentParser(description="Fast HashLife Game of Life viewer")
+    parser.add_argument("pattern", nargs="?", help=".mc / .rle (optionally .gz); default: Gosper glider gun")
+    parser.add_argument("--j", type=non_negative_int, default=0,
+                        help="initial step exponent (2^j generations per step)")
+    parser.add_argument("--size", type=parse_size, default=(1280, 800),
+                        help="window size, e.g. 1600x900")
+    parser.add_argument("--max-nodes", type=positive_int, default=100_000_000,
+                        help="garbage-collect above this many nodes")
+    parser.add_argument("--rate", type=non_negative_float, default=RATES[DEFAULT_RATE_IDX],
+                        help="playback speed in updates/second while running (0 = unlimited)")
+    parser.add_argument("--run", action="store_true", help="start running immediately")
+    return parser
+
+
+def main(argv=None):
+    parser = create_parser()
+    args = parser.parse_args(argv)
 
     universe = Universe()
     t = time.time()
-    root = load_pattern(universe, a.pattern) if a.pattern else load_rle(universe, BUILTIN_PATTERNS["Gosper gun"])
+    try:
+        root = (load_pattern(universe, args.pattern) if args.pattern
+                else load_rle(universe, BUILTIN_PATTERNS["Gosper gun"]))
+    except (OSError, UnicodeError, ValueError) as error:
+        parser.error(str(error))
     print(f"loaded in {time.time() - t:.2f}s: universe 2^{universe.LVL[root]} wide, {len(universe):,} nodes, "
           f"population {universe.POP[root]:,}")
 
     pygame.init()
-    w, h = (int(v) for v in a.size.lower().split("x"))
-    sim = Sim(universe, root, a.max_nodes)
-    sim.j = a.j
-    target = a.rate or 1e9
+    sim = Sim(universe, root, args.max_nodes)
+    sim.j = args.j
+    target = args.rate or 1e9
     sim.rate_idx = min(range(len(RATES)), key=lambda i: abs((RATES[i] or 1e9) - target))
-    sim.running = a.run
+    sim.running = args.run
     sim.start()
-    v = Viewer(universe, sim, (w, h), selected_pattern=None if a.pattern else "Gosper gun")
-    if not a.pattern:
+    v = Viewer(universe, sim, args.size, selected_pattern=None if args.pattern else "Gosper gun")
+    if not args.pattern:
         v.scale = 12.0
     try:
         v.run()
