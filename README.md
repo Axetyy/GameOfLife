@@ -97,6 +97,7 @@ generations when `j` is increased.
 
 ```text
 main.py                     Command-line entry point
+bench_pattern.py            Pattern performance benchmark
 ui.py                       Pygame interface and renderer
 logic/hashlife.py           HashLife engine and pattern loaders
 logic/mirror.py             NumPy mirror used by the renderer

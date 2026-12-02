@@ -112,14 +112,16 @@ def main(argv=None):
     target = args.rate or 1e9
     sim.rate_idx = min(range(len(RATES)), key=lambda i: abs((RATES[i] or 1e9) - target))
     sim.running = args.run
-    sim.start()
-    v = Viewer(universe, sim, args.size, selected_pattern=None if args.pattern else "Gosper gun")
-    if not args.pattern:
-        v.scale = 12.0
     try:
+        sim.start()
+        v = Viewer(universe, sim, args.size, selected_pattern=None if args.pattern else "Gosper gun")
+        if not args.pattern:
+            v.scale = 12.0
         v.run()
     finally:
         sim.stop()
+        if sim.ident is not None:
+            sim.join(timeout=5.0)
         pygame.quit()
 
 

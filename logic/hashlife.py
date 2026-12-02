@@ -146,6 +146,8 @@ class Universe:
         board = (sp(B[self.NW[n]]) | (sp(B[self.NE[n]]) << 8) |
                  (sp(B[self.SW[n]]) << 128) | (sp(B[self.SE[n]]) << 136))
         for _ in range(g):
+            if self.abort:
+                raise Aborted
             board = _life256(board)
         out = 0
         for r in range(8):
@@ -213,6 +215,8 @@ class Universe:
             self.slow_j = j
         need = max(5,j+2)
         while self.LVL[root] < need or not self.padded(root):
+            if self.abort:
+                raise Aborted
             root = self.expand(root)
         return self.result(self.expand(root), j)
     

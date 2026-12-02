@@ -1,7 +1,8 @@
 import numpy as np
 import pytest
 
-from logic.hashlife import Universe, from_array, load_rle
+import logic.hashlife as hashlife
+from logic.hashlife import Aborted, Universe, from_array, load_rle
 from patterns.patterns import BUILTIN_PATTERNS
 
 
@@ -84,3 +85,21 @@ def test_from_array_rejects_empty_or_non_2d_arrays(array):
 def test_from_array_rejects_unreasonable_dimensions():
     with pytest.raises(ValueError, match="cannot exceed"):
         from_array(Universe(), np.zeros((2049, 1)))
+
+
+def test_base_step_honors_abort_requests(monkeypatch):
+    universe = Universe()
+    leaf = universe.leaf(1)
+    root = universe.mk(leaf, leaf, leaf, leaf)
+    calls = 0
+
+    def abort_after_one_generation(board):
+        nonlocal calls
+        calls += 1
+        universe.abort = True
+        return board
+
+    monkeypatch.setattr(hashlife, "_life256", abort_after_one_generation)
+    with pytest.raises(Aborted):
+        universe.base(root, 2)
+    assert calls == 1

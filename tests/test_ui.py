@@ -3,8 +3,7 @@ import pygame
 import pytest
 
 from logic.hashlife import Universe, load_rle
-from main import RATES
-from simulation.sim import Sim
+from simulation.sim import RATES, Sim
 from ui import THEMES, Viewer, make_age_palette, make_palette
 
 
@@ -124,7 +123,7 @@ def test_run_processes_keyboard_mouse_and_quit_events(viewer, monkeypatch):
 
     assert viewer.selected_pattern == "Glider"
     assert viewer.sim.j == 1
-    assert viewer.sim.rate_idx == max(0, 2)
+    assert viewer.sim.rate_idx == 2
     assert viewer.color_mode == "static"
 
 

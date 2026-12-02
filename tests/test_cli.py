@@ -1,3 +1,5 @@
+import argparse
+
 import pytest
 
 from main import create_parser, main, parse_size
@@ -16,7 +18,7 @@ def test_cli_defaults_and_valid_options():
 
 @pytest.mark.parametrize("value", ["", "800", "800x", "x600", "a x 2", "0x600", "-1x600"])
 def test_size_parser_rejects_invalid_dimensions(value):
-    with pytest.raises(Exception):
+    with pytest.raises(argparse.ArgumentTypeError):
         parse_size(value)
 
 
