@@ -81,22 +81,90 @@ python main.py patterns/collatz67.mc --j 4 --size 1600x900 --run
 
 ## Viewer controls
 
-| Input | Action |
+The window has two parts: a status readout in the top-left corner and a control
+panel pinned to the bottom edge. Everything else is the view of the universe.
+
+**Status readout (top left).** `generation` is the current generation,
+`population` is the number of live cells, `step` shows the current step size and
+whether the simulation is `paused`, `RUNNING` or `COMPUTING...`, `universe` is
+the size of the quadtree and the current zoom in pixels per cell, and `hashlife`
+reports how many nodes are cached, how long the last step took, and how long the
+frame took to draw. Live cells are coloured by age, so old stable structures and
+newly born cells are easy to tell apart; the `colors` line says `zoom in to see
+ages` when the view is too far out for that.
+
+**Control panel (bottom).** From left to right:
+
+- `PATTERNS` — click a button (Gosper gun, Glider, R-pentomino, Acorn, Pulsar,
+  LW spaceship) to load that built-in pattern. Loading stops the simulation,
+  rewinds to generation 0 and refits the view.
+- `STEP SIZE  2^j` — drag the slider to set how many generations each update
+  computes, from `2^0` (1 generation) up to `2^20` (1,048,576 generations). The
+  label always shows the exact number.
+- `SPEED` — drag the slider to set how many updates per second the viewer makes
+  while running: 1, 2, 5, 10, 20, 30, 60, 120, or `unlimited` at the far right.
+  It only throttles playback; it does not change how fast the engine computes.
+- `COLOR: AGE / STATIC` and `PALETTE: Ocean / Ember / Neon` — buttons to the
+  right of the sliders switch between age-based and flat colours, and cycle the
+  colour palette.
+
+A single step can be enormous, which is what makes long runs practical: at
+`2^20` one update covers a million generations.
+
+### Tutorial
+
+1. Click **R-pentomino** and press `Space`. With `STEP SIZE 2^0` the population
+   changes slowly, one generation at a time.
+2. Drag the `STEP SIZE` slider to the right. The pattern starts switching
+   between states without intermediate steps, and the `last step` time grows as
+   `j` increases.
+3. Drag `SPEED` to `1` update per second so a huge pattern stays readable, then
+   press `F` to fit the whole pattern and scroll the mouse wheel out. Below about
+   `0.5` px/cell the viewer draws a density map instead of individual cells, so
+   glider streams and debris fields appear as glowing lines, as in the overview
+   image above.
+4. Drag with the left mouse button to pan and the wheel to zoom back in until
+   individual cells are visible again.
+5. Press `R` to rewind to generation 0, and `S` to save the current view as a
+   PNG.
+
+### Shortcuts
+
+All of them are handled in `Viewer.run` in `ui.py`, and the same list is shown
+inside the viewer when `H` is on.
+
+Keyboard:
+
+| Key | Action |
 | --- | --- |
 | `Space` | Run or pause |
-| `N` or `Right Arrow` | Advance one step |
-| `Up` / `Down` | Increase or decrease the step size |
-| `[` / `]` | Decrease or increase playback speed |
-| Mouse wheel | Zoom around the cursor |
-| Left-drag | Pan the view |
-| `F` | Fit the whole pattern |
-| `R` | Reset to generation 0 |
-| `S` | Save a PNG screenshot |
-| `H` | Show or hide help |
+| `N` or `Right Arrow` | Advance exactly one step |
+| `Up`, `=`, `+` or numpad `+` | Increase the step size by one exponent (up to `2^60`) |
+| `Down`, `-` or numpad `-` | Decrease the step size by one exponent (down to `2^0`) |
+| `[` | One notch slower playback |
+| `]` | One notch faster playback |
+| `C` | Toggle age-based or static colours |
+| `V` | Next colour palette (Ocean, Ember, Neon) |
+| `F` | Fit the whole pattern in the window |
+| `R` | Reset to generation 0 and stop |
+| `S` | Save a screenshot named `life_YYYYMMDD_HHMMSS.png` in the current folder |
+| `H` | Show or hide the help lines in the status readout |
 | `Esc` or `Q` | Quit |
 
-The step size is shown as `2^j`, so a single viewer step can advance many
-generations when `j` is increased.
+Mouse:
+
+| Input | Action |
+| --- | --- |
+| Wheel | Zoom around the cursor, from `1e-10` to `64` px/cell |
+| Left-drag on the view | Pan (dragging on the bottom panel never pans) |
+| Left-click or drag on `STEP SIZE` | Set the step size, snapped to a whole `2^j` |
+| Left-click or drag on `SPEED` | Set the playback speed, snapped to the values in `RATES` |
+| Left-click a `PATTERNS` button | Load that built-in pattern |
+| Left-click `COLOR` or `PALETTE` | Same as `C` and `V` |
+
+`[` and `]` move through the same speed list as the `SPEED` slider: 1, 2, 5,
+10, 20, 30, 60, 120, `unlimited`. The keyboard can also raise the step size past
+the slider's maximum of `2^20`, all the way to `2^60`.
 
 ## Project layout
 
